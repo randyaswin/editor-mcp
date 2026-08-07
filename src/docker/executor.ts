@@ -17,7 +17,8 @@ export interface ExecResult {
 export async function executeInContainer(
   command: string,
   workingDirRelative: string = '.',
-  timeoutMs: number = DEFAULT_TIMEOUT
+  timeoutMs: number = DEFAULT_TIMEOUT,
+  envVars?: Record<string, string>
 ): Promise<ExecResult> {
   const hostWorkspacePath = getCurrentWorkspace();
 
@@ -28,6 +29,7 @@ export async function executeInContainer(
       Image: WORKSPACE_IMAGE,
       Cmd: ['/bin/bash', '-c', command],
       WorkingDir: `/workspace/${workingDirRelative}`.replace(/\/+/g, '/'),
+      Env: envVars ? Object.entries(envVars).map(([k, v]) => `${k}=${v}`) : [],
       HostConfig: {
         Binds: [`${hostWorkspacePath}:/workspace:rw`],
         Memory: 512 * 1024 * 1024, // 512MB RAM limit

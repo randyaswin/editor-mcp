@@ -1,6 +1,6 @@
 FROM alpine:3.20
 
-# Install runtime tools (git, nodejs, npm, python3, bash, curl)
+# Install rich runtime & build toolset for flexible agent CLI execution
 RUN apk add --no-cache \
     bash \
     git \
@@ -9,8 +9,19 @@ RUN apk add --no-cache \
     python3 \
     py3-pip \
     curl \
+    wget \
+    jq \
+    ripgrep \
+    build-base \
+    openssh-client \
+    tar \
+    gzip \
+    zip \
+    unzip \
+    ca-certificates \
     coreutils
 
 WORKDIR /workspace
 
 CMD ["/bin/bash"]
+

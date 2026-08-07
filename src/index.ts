@@ -79,7 +79,7 @@ if (process.argv.includes('--stdio')) {
   const server = createMcpServer();
   const transport = new StdioServerTransport();
   server.connect(transport).catch(console.error);
-} else if (process.env.NODE_ENV !== 'test') {
+} else if (process.env.NODE_ENV !== 'test' && !process.env.VITEST && process.argv[1]?.endsWith('index.js')) {
   const server = createMcpServer();
   startHttpServer(server);
 }
