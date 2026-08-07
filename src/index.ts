@@ -1,0 +1,85 @@
+import express, { Request, Response } from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
+import { z } from 'zod';
+import { authenticateBearerToken } from './auth.js';
+
+import { registerFsTools } from './tools/fs.js';
+import { registerExecTools } from './tools/exec.js';
+import { registerGitTools } from './tools/git.js';
+
+dotenv.config();
+
+const PORT = parseInt(process.env.PORT || '3000', 10);
+
+export function createMcpServer(): McpServer {
+  const server = new McpServer({
+    name: 'editor-mcp',
+    version: '1.0.0'
+  });
+
+  // Register all tool suites
+  registerFsTools(server);
+  registerExecTools(server);
+  registerGitTools(server);
+
+  server.tool(
+    'ping',
+    'Health check and sanity test tool',
+    { message: z.string().optional() },
+    async (args) => {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `pong: ${args.message || 'Server is healthy'}`
+          }
+        ]
+      };
+    }
+  );
+
+  return server;
+}
+
+export function startHttpServer(server: McpServer, port: number = PORT) {
+  const app = express();
+  app.use(cors());
+  app.use(express.json());
+
+  let sseTransport: SSEServerTransport | null = null;
+
+  app.get('/health', (req: Request, res: Response) => {
+    res.json({ status: 'ok', server: 'editor-mcp' });
+  });
+
+  app.get('/sse', authenticateBearerToken, async (req: Request, res: Response) => {
+    sseTransport = new SSEServerTransport('/message', res);
+    await server.connect(sseTransport);
+  });
+
+  app.post('/message', authenticateBearerToken, async (req: Request, res: Response) => {
+    if (!sseTransport) {
+      res.status(400).json({ error: 'SSE session not established. Connect to /sse first.' });
+      return;
+    }
+    await sseTransport.handlePostMessage(req, res);
+  });
+
+  return app.listen(port, () => {
+    console.log(`MCP Code Agent server listening on HTTP port ${port}`);
+  });
+}
+
+// Start in stdio mode if run directly via CLI without HTTP flag
+if (process.argv.includes('--stdio')) {
+  const server = createMcpServer();
+  const transport = new StdioServerTransport();
+  server.connect(transport).catch(console.error);
+} else if (process.env.NODE_ENV !== 'test') {
+  const server = createMcpServer();
+  startHttpServer(server);
+}
