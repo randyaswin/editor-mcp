@@ -1,0 +1,16 @@
+FROM alpine:3.20
+
+# Install runtime tools (git, nodejs, npm, python3, bash, curl)
+RUN apk add --no-cache \
+    bash \
+    git \
+    nodejs \
+    npm \
+    python3 \
+    py3-pip \
+    curl \
+    coreutils
+
+WORKDIR /workspace
+
+CMD ["/bin/bash"]
