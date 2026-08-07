@@ -1,0 +1,30 @@
+version: '3.8'
+
+services:
+  mcp-server:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      - PORT=${PORT:-3000}
+      - AUTH_TOKEN=${AUTH_TOKEN}
+      - WORKSPACE_ROOT=/app/workspaces
+      - DEFAULT_WORKSPACE=${DEFAULT_WORKSPACE:-default}
+      - WORKSPACE_IMAGE=${WORKSPACE_IMAGE:-mcp-workspace:latest}
+      - DOCKER_SOCKET=/var/run/docker.sock
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./workspaces:/app/workspaces
+      - ./logs:/app/logs
+    restart: unless-stopped
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+    restart: unless-stopped
+    depends_on:
+      - mcp-server
