@@ -19,9 +19,11 @@ A secure, isolated Model Context Protocol (MCP) server providing code editor fun
 [Workspace Container]   ◄── Isolated CLI execution (`run_command`)
 ```
 
-### Key Security Features
+### Key Security & Capability Features
 - **Path Traversal Protection:** All file operations validate resolved paths against designated `WORKSPACE_ROOT` whitelist. Symlinks pointing outside the workspace root are automatically blocked.
-- **Isolated CLI Execution:** `run_command` does **not** execute on the host or MCP server container. It spawns a dedicated sibling Docker container (`mcp-workspace:latest`) with strict memory/CPU limits and auto-removal.
+- **Isolated & Flexible CLI Execution:** `run_command` executes arbitrary, complex shell commands (chaining `&&`, `||`, pipes `|`, redirects) inside a dedicated sibling Docker container (`mcp-workspace:latest`).
+- **Rich Developer Toolset:** The workspace container includes `bash`, `git`, `node`, `npm`, `python3`, `pip`, `curl`, `wget`, `jq`, `ripgrep`, `build-base` (gcc/g++/make), `tar`, `zip`, `unzip`, and `openssh-client`.
+- **Custom Environment Variables:** `run_command` supports passing dynamic key-value environment variables per execution.
 - **Bearer Token Auth:** Mandated Bearer token authentication on all HTTP/SSE MCP endpoints.
 
 ---
