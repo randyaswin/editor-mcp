@@ -6,15 +6,7 @@ Designed to run inside Docker and be exposed securely via Cloudflare Tunnel for 
 
 ---
 
-## 🇲🇨 Ringkasan (Bahasa Indonesia)
 
-Editor MCP ini memberikan akses terkontrol dan aman bagi AI agent/LLM untuk melakukan aktivitas coding langsung di direktori lokal user:
-- **Keamanan Sandbox:** File di luar workspace dilindungi oleh guard path traversal & symlink.
-- **Eksekusi CLI Terisolasi:** Perintah `run_command` tidak berjalan di host utama melainkan di *sibling container* terpisah (`mcp-workspace:latest`) dengan batas CPU/RAM.
-- **Perkakas Developer Lengkap:** Container eksekusi sudah dilengkapi dengan toolchain lengkap (`bash`, `git`, `nodejs`, `npm`, `python3`, `pip`, `curl`, `wget`, `jq`, `ripgrep`, `build-base`/gcc/make, `tar`, `zip`, `unzip`, `openssh`).
-- **Eksekusi Fleksibel:** Mendukung perintah shell kompleks (piping `|`, chaining `&&`/`||`, redirect `>`) dan passing environment variable kustom (`env`).
-
----
 
 ## 🏗 Architecture & Security Model
 
@@ -79,10 +71,16 @@ node dist/runner-e2e.js
 
 ### 4. Docker Compose Deployment
 
-Run both the MCP server and Cloudflare Tunnel:
+Build the execution container image and run both the MCP server and Cloudflare Tunnel:
 ```bash
+# 1. Build workspace execution container image
+docker build -f Dockerfile.workspace -t mcp-workspace:latest .
+
+# 2. Run MCP server and cloudflared tunnel
 docker compose up -d
 ```
+
+> 📖 **Cloudflare Tunnel Setup Guide:** For detailed step-by-step instructions on creating a tunnel in Cloudflare Zero Trust, obtaining `TUNNEL_TOKEN`, and configuring public domain routing, see [docs/CLOUDFLARE_TUNNEL_SETUP.md](file:///mnt/data/REPO/editor-mcp/docs/CLOUDFLARE_TUNNEL_SETUP.md).
 
 ---
 
