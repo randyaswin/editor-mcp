@@ -9,6 +9,16 @@ Use this skill whenever you need to interact with the remote `editor-mcp` server
 
 ---
 
+## 🌐 Server Connection Configuration
+
+To connect this skill to your live `editor-mcp` server endpoint, configure your MCP client or specify the connection details below:
+
+- **Server URL (Cloudflare Tunnel / HTTP SSE):** `https://<YOUR-TUNNEL-SUBDOMAIN>.yourdomain.com/sse` *(or `http://localhost:3000/sse` for local test)*
+- **Message Post Endpoint:** `https://<YOUR-TUNNEL-SUBDOMAIN>.yourdomain.com/message`
+- **Authentication Header:** `Authorization: Bearer <YOUR_AUTH_TOKEN>`
+
+---
+
 ## 🔒 Security & Operational Rules
 
 1. **Workspace Boundary:** All operations are relative to the active workspace. Never attempt path traversal (`../`) or symlinks pointing outside the designated root.
