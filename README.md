@@ -71,12 +71,12 @@ node dist/runner-e2e.js
 
 ### 4. Docker Compose Deployment
 
-Build the execution container image and run both the MCP server and Cloudflare Tunnel:
+Build all images and run the MCP server and Cloudflare Tunnel:
 ```bash
-# 1. Build workspace execution container image
-docker build -f Dockerfile.workspace -t mcp-workspace:latest .
+# Build both server and workspace execution images
+docker compose --profile tools build
 
-# 2. Run MCP server and cloudflared tunnel
+# Start MCP server and cloudflared tunnel
 docker compose up -d
 ```
 
@@ -92,11 +92,17 @@ docker compose up -d
 | `set_workspace` | Set or switch the active workspace subfolder | `path` *(string, required)* — relative path within workspace root |
 | `read_file` | Read content of a file within active workspace (up to 5MB limit) | `filePath` *(string, required)* |
 | `write_file` | Write, overwrite, or append content to a file | `filePath` *(string)*, `content` *(string)*, `mode` *(enum: `create` \| `overwrite` \| `append`, default: `overwrite`)* |
+| `replace_file_content` | Precision in-place string replacement within a file | `filePath` *(string)*, `targetContent` *(string)*, `replacementContent` *(string)* |
 | `list_dir` | List files and subdirectories in a directory | `dirPath` *(string, optional, default: `.`)* |
+| `get_file_tree` | Visual directory tree structure visualization | `dirPath` *(string, optional)*, `maxDepth` *(number, optional)* |
 | `search_files` | Search for text/patterns across workspace files using recursive grep | `query` *(string, required)*, `subDir` *(string, optional, default: `.`)* |
+| `ripgrep_search` | High-speed regex or literal pattern search via ripgrep | `query` *(string)*, `isRegex` *(boolean)*, `caseInsensitive` *(boolean)*, `subDir` *(string)* |
 | `run_command` | Execute arbitrary CLI shell commands inside isolated workspace container | `command` *(string, required)*, `workingDir` *(string, optional, default: `.`)*, `env` *(object/map, optional)*, `timeoutMs` *(number, optional, default: `60000`)* |
 | `git_status` | Get git repository status of active workspace | None |
 | `git_diff` | Get uncommitted or staged git changes | `staged` *(boolean, optional, default: `false`)* |
+| `get_environment_info` | Inspect container tool versions (node, npm, python, git, ripgrep, gcc) | None |
+| `fetch_url` | Fetch and extract readable text/JSON from web URLs | `url` *(string)*, `maxBytes` *(number, optional)* |
+| `web_search` | Search web queries and return top titles, URLs, and snippets | `query` *(string)* |
 
 ---
 

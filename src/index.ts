@@ -10,6 +10,8 @@ import { authenticateBearerToken, generateTokenPair, verifySignedToken } from '.
 import { registerFsTools } from './tools/fs.js';
 import { registerExecTools } from './tools/exec.js';
 import { registerGitTools } from './tools/git.js';
+import { registerAdvancedTools } from './tools/advanced.js';
+import { registerBrowserTools } from './tools/browser.js';
 
 dotenv.config();
 
@@ -25,6 +27,8 @@ export function createMcpServer(): McpServer {
   registerFsTools(server);
   registerExecTools(server);
   registerGitTools(server);
+  registerAdvancedTools(server);
+  registerBrowserTools(server);
 
   server.tool(
     'ping',
@@ -50,6 +54,24 @@ export function startHttpServer(server: McpServer, port: number = PORT) {
   app.use(cors());
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
+
+  // Debug logging middleware
+  app.use((req: Request, res: Response, next) => {
+    const timestamp = new Date().toISOString();
+    console.log(`\n[${timestamp}] DEBUG HTTP ${req.method} ${req.url}`);
+    console.log('Headers:', JSON.stringify(req.headers, null, 2));
+    if (req.body && Object.keys(req.body).length > 0) {
+      console.log('Body:', JSON.stringify(req.body, null, 2));
+    }
+    
+    const originalSend = res.send;
+    res.send = function (body) {
+      console.log(`[${timestamp}] DEBUG RESPONSE ${req.method} ${req.url} -> Status: ${res.statusCode}`);
+      return originalSend.call(this, body);
+    };
+
+    next();
+  });
 
   let sseTransport: SSEServerTransport | null = null;
 
@@ -150,12 +172,102 @@ export function startHttpServer(server: McpServer, port: number = PORT) {
 
   const sseTransports = new Map<string, SSEServerTransport>();
 
+  // Root POST & GET for Streamable HTTP / Stateless MCP Transport (MCP 2024-11-05 & 2025-11-25)
+  app.post('/', authenticateBearerToken, async (req: Request, res: Response) => {
+    const { jsonrpc, id, method, params } = req.body || {};
+
+    if (jsonrpc === '2.0' && method === 'initialize') {
+      res.json({
+        jsonrpc: '2.0',
+        id: id ?? 1,
+        result: {
+          protocolVersion: params?.protocolVersion || '2024-11-05',
+          capabilities: {
+            logging: {},
+            tools: {}
+          },
+          serverInfo: {
+            name: 'editor-mcp',
+            version: '1.0.0'
+          }
+        }
+      });
+      return;
+    }
+
+    if (jsonrpc === '2.0' && method === 'notifications/initialized') {
+      res.status(204).end();
+      return;
+    }
+
+    if (jsonrpc === '2.0' && method === 'tools/list') {
+      const registeredToolsMap = (server as any)._registeredTools || {};
+      const toolsList = Object.entries(registeredToolsMap).map(([name, tool]: [string, any]) => ({
+        name,
+        description: tool.description || `Tool ${name}`,
+        inputSchema: tool.inputSchema || { type: 'object', properties: {} }
+      }));
+
+      res.json({
+        jsonrpc: '2.0',
+        id: id ?? 2,
+        result: {
+          tools: toolsList
+        }
+      });
+      return;
+    }
+
+    if (jsonrpc === '2.0' && method === 'tools/call') {
+      const toolName = params?.name;
+      const toolArgs = params?.arguments || {};
+
+      try {
+        // Execute tool directly using registered McpServer tools map
+        const toolHandler = (server as any)._registeredTools?.[toolName];
+        if (!toolHandler) {
+          res.json({
+            jsonrpc: '2.0',
+            id: id ?? 3,
+            error: { code: -32601, message: `Tool not found: ${toolName}` }
+          });
+          return;
+        }
+
+        const executionResult = await toolHandler.handler(toolArgs);
+        res.json({
+          jsonrpc: '2.0',
+          id: id ?? 3,
+          result: executionResult
+        });
+        return;
+      } catch (err: any) {
+        console.error(`[TOOLS CALL ERROR] Exception running ${toolName}:`, err);
+        res.json({
+          jsonrpc: '2.0',
+          id: id ?? 3,
+          error: { code: -32603, message: err.message || `Failed to execute ${toolName}` }
+        });
+        return;
+      }
+    }
+
+    res.status(404).json({ error: 'Method not supported on stateless transport' });
+  });
+
+  app.get('/', (req: Request, res: Response) => {
+    res.json({ status: 'ok', server: 'editor-mcp', mcp_version: '2024-11-05' });
+  });
+
   app.get('/sse', authenticateBearerToken, async (req: Request, res: Response) => {
+    console.log('[DEBUG SSE] Client connected to /sse');
     const transport = new SSEServerTransport('/message', res);
     const sessionId = transport.sessionId;
     sseTransports.set(sessionId, transport);
+    console.log(`[DEBUG SSE] Registered sessionId: ${sessionId} (Active sessions: ${sseTransports.size})`);
 
     req.on('close', () => {
+      console.log(`[DEBUG SSE] Client closed connection for sessionId: ${sessionId}`);
       sseTransports.delete(sessionId);
     });
 
@@ -164,6 +276,7 @@ export function startHttpServer(server: McpServer, port: number = PORT) {
 
   app.post('/message', authenticateBearerToken, async (req: Request, res: Response) => {
     const sessionId = req.query.sessionId as string;
+    console.log(`[DEBUG MESSAGE] Received /message request for sessionId: ${sessionId || 'none'}`);
     let transport: SSEServerTransport | undefined;
 
     if (sessionId) {
@@ -173,6 +286,7 @@ export function startHttpServer(server: McpServer, port: number = PORT) {
     }
 
     if (!transport) {
+      console.error(`[DEBUG MESSAGE ERROR] Session not found! Requested sessionId: ${sessionId}, Active sessions: ${Array.from(sseTransports.keys()).join(', ')}`);
       res.status(400).json({ error: 'SSE session not found or not established. Connect to /sse first.' });
       return;
     }
