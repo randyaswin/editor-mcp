@@ -185,7 +185,7 @@ export function startHttpServer(server: McpServer, port: number = PORT) {
   const sseTransports = new Map<string, SSEServerTransport>();
 
   // Root POST & GET for Streamable HTTP / Stateless MCP Transport (MCP 2024-11-05 & 2025-11-25)
-  app.post('/', authenticateBearerToken, async (req: Request, res: Response) => {
+  app.post('/', async (req: Request, res: Response) => {
     const { jsonrpc, id, method, params } = req.body || {};
 
     if (jsonrpc === '2.0' && method === 'initialize') {
@@ -207,12 +207,14 @@ export function startHttpServer(server: McpServer, port: number = PORT) {
       return;
     }
 
-    if (jsonrpc === '2.0' && method === 'notifications/initialized') {
-      res.status(204).end();
-      return;
-    }
+    // Protect all subsequent methods
+    authenticateBearerToken(req, res, async () => {
+      if (jsonrpc === '2.0' && method === 'notifications/initialized') {
+        res.status(204).end();
+        return;
+      }
 
-    if (jsonrpc === '2.0' && method === 'tools/list') {
+      if (jsonrpc === '2.0' && method === 'tools/list') {
       const registeredToolsMap = (server as any)._registeredTools || {};
       const toolsList = Object.entries(registeredToolsMap).map(([name, tool]: [string, any]) => ({
         name,
@@ -265,6 +267,7 @@ export function startHttpServer(server: McpServer, port: number = PORT) {
     }
 
     res.status(404).json({ error: 'Method not supported on stateless transport' });
+    });
   });
 
   app.get('/', (req: Request, res: Response) => {
