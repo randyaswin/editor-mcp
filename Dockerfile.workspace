@@ -19,9 +19,18 @@ RUN apk add --no-cache \
     zip \
     unzip \
     ca-certificates \
-    coreutils
+    coreutils \
+    chromium \
+    nss \
+    freetype \
+    harfbuzz \
+    ttf-freefont
 
-WORKDIR /workspace
+# Install RTK (Rust Token Killer) and Ponytail CLI tools
+RUN curl -fsSL https://raw.githubusercontent.com/reachingforthejack/rtk/main/install.sh | sh -s -- -b /usr/local/bin || true \
+    && npm install -g ponytail || true
+
+ENV CHROMIUM_PATH=/usr/bin/chromium-browser
 
 CMD ["/bin/bash"]
 
