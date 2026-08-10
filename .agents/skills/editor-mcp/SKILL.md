@@ -15,7 +15,7 @@ To connect this skill to your live `editor-mcp` server endpoint, configure your 
 
 - **Server URL (Cloudflare Tunnel / HTTP SSE):** `https://<YOUR-TUNNEL-SUBDOMAIN>.yourdomain.com/sse` *(or `http://localhost:3000/sse` for local test)*
 - **Message Post Endpoint:** `https://<YOUR-TUNNEL-SUBDOMAIN>.yourdomain.com/message`
-- **Authentication Header:** `Authorization: Bearer <YOUR_AUTH_TOKEN>`
+- **Authentication:** `Authorization: Bearer <YOUR_AUTH_TOKEN>` or standard OAuth 2.0 (for Gemini compatibility)
 
 ---
 

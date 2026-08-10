@@ -2,7 +2,7 @@
 
 A secure, isolated, and feature-complete Model Context Protocol (MCP) server providing full code editor functionality (`read_file`, `write_file`, `list_dir`, `search_files`, `set_workspace`, `run_command`, `git_status`, `git_diff`).
 
-Designed to run inside Docker and be exposed securely via Cloudflare Tunnel for remote AI pair programming from any MCP-compatible LLM client (Claude, Cursor, Antigravity, etc.).
+Designed to run inside Docker and be exposed securely via Cloudflare Tunnel for remote AI pair programming from any MCP-compatible LLM client (fully tested and verified working with Claude Desktop, Claude Online, and Google Gemini).
 
 ---
 
@@ -29,7 +29,7 @@ Designed to run inside Docker and be exposed securely via Cloudflare Tunnel for 
 - **Rich Developer Toolset:** The workspace container includes `bash`, `git`, `node`, `npm`, `python3`, `pip`, `curl`, `wget`, `jq`, `ripgrep`, `build-base` (gcc/g++/make), `tar`, `zip`, `unzip`, and `openssh-client`.
 - **Custom Environment Variables:** `run_command` supports passing dynamic key-value environment variables per execution.
 - **Audit Logging:** Every tool call is logged with timestamps to `logs/audit.log`.
-- **Bearer Token Auth:** Mandated Bearer token authentication on all HTTP/SSE MCP endpoints.
+- **Bearer Token Auth & OAuth 2.0:** Mandated Bearer token authentication on all HTTP/SSE MCP endpoints. Includes built-in standard OAuth 2.0 endpoints for seamless integration with Google Gemini and other strict OAuth clients.
 
 ---
 

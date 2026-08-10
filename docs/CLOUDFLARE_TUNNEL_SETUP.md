@@ -60,7 +60,7 @@ Comprehensive step-by-step guide to create, configure, and operate a **Cloudflar
 2. Set your `TUNNEL_TOKEN` in `.env`:
    ```env
    PORT=3000
-   AUTH_TOKEN=mcp_live_6w3hnQ1FE1o4hKgr7OfCw
+   AUTH_TOKEN=your_secure_bearer_token
    WORKSPACE_ROOT=./workspaces
    DEFAULT_WORKSPACE=default
    WORKSPACE_IMAGE=mcp-workspace:latest
@@ -89,7 +89,7 @@ curl -i https://mcp.example.com/health
 curl -i https://mcp.example.com/sse
 
 # 3. SSE Endpoint with Token -> 200 OK
-curl -i -H "Authorization: Bearer " https://mcp.example.com/sse
+curl -i -H "Authorization: Bearer your_secure_bearer_token" https://mcp.example.com/sse
 ```
 
 ---
