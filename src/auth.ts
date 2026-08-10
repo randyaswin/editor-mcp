@@ -26,7 +26,7 @@ export function generateTokenPair() {
     exp: now + ACCESS_TOKEN_TTL_SEC,
     nonce: crypto.randomBytes(8).toString('hex')
   };
-  const accessPayloadStr = Buffer.from(JSON.stringify(accessPayload)).toString('base64url');
+  const accessPayloadStr = Buffer.from(JSON.stringify(accessPayload)).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
   const accessToken = `${accessPayloadStr}.${signData(accessPayloadStr)}`;
 
   const refreshPayload: TokenPayload = {
@@ -34,7 +34,7 @@ export function generateTokenPair() {
     exp: now + REFRESH_TOKEN_TTL_SEC,
     nonce: crypto.randomBytes(16).toString('hex')
   };
-  const refreshPayloadStr = Buffer.from(JSON.stringify(refreshPayload)).toString('base64url');
+  const refreshPayloadStr = Buffer.from(JSON.stringify(refreshPayload)).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
   const refreshToken = `${refreshPayloadStr}.${signData(refreshPayloadStr)}`;
 
   return {
@@ -61,7 +61,8 @@ export function verifySignedToken(token: string, expectedType: 'access' | 'refre
   }
 
   try {
-    const payload: TokenPayload = JSON.parse(Buffer.from(payloadStr, 'base64url').toString('utf8'));
+    const base64 = payloadStr.replace(/-/g, '+').replace(/_/g, '/');
+    const payload: TokenPayload = JSON.parse(Buffer.from(base64, 'base64').toString('utf8'));
     const now = Math.floor(Date.now() / 1000);
 
     if (payload.type !== expectedType) return false;

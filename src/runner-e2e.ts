@@ -33,7 +33,7 @@ async function runEndToEndVerification() {
     // 4. OAuth Discovery check
     const oauthDiscoveryRes = await fetch(`http://localhost:${testPort}/.well-known/oauth-authorization-server`);
     assert.strictEqual(oauthDiscoveryRes.status, 200);
-    const discoveryData = await oauthDiscoveryRes.json();
+    const discoveryData = (await oauthDiscoveryRes.json()) as Record<string, unknown>;
     assert.ok(discoveryData.authorization_endpoint);
     assert.deepStrictEqual(discoveryData.grant_types_supported, ['authorization_code', 'refresh_token']);
     console.log('✓ Step 4 Passed: OAuth 2.0 discovery metadata returned with refresh_token support');
@@ -51,7 +51,7 @@ async function runEndToEndVerification() {
       body: 'grant_type=authorization_code&code=test_code'
     });
     assert.strictEqual(tokenRes.status, 200);
-    const tokenData = await tokenRes.json();
+    const tokenData = (await tokenRes.json()) as Record<string, unknown>;
     assert.ok(tokenData.access_token);
     assert.ok(tokenData.refresh_token);
     assert.strictEqual(tokenData.expires_in, 3600);
@@ -59,7 +59,7 @@ async function runEndToEndVerification() {
 
     // 7. Test connection using dynamic HMAC Access Token
     const dynamicAuthRes = await fetch(`http://localhost:${testPort}/sse`, {
-      headers: { Authorization: `Bearer ${tokenData.access_token}` }
+      headers: { Authorization: `Bearer ${tokenData.access_token as string}` }
     });
     assert.strictEqual(dynamicAuthRes.status, 200);
     console.log('✓ Step 7 Passed: SSE connection established with dynamic HMAC access_token');
@@ -68,10 +68,10 @@ async function runEndToEndVerification() {
     const refreshRes = await fetch(`http://localhost:${testPort}/oauth/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(tokenData.refresh_token)}`
+      body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(tokenData.refresh_token as string)}`
     });
     assert.strictEqual(refreshRes.status, 200);
-    const refreshedTokenData = await refreshRes.json();
+    const refreshedTokenData = (await refreshRes.json()) as Record<string, unknown>;
     assert.ok(refreshedTokenData.access_token);
     assert.ok(refreshedTokenData.refresh_token);
     console.log('✓ Step 8 Passed: Token refresh successfully issued new access_token & refresh_token');
