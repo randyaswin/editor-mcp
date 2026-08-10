@@ -11,14 +11,26 @@ services:
       - PORT=${PORT:-3000}
       - AUTH_TOKEN=${AUTH_TOKEN}
       - WORKSPACE_ROOT=/app/workspaces
+      - HOST_WORKSPACE_ROOT=${WORKSPACE_ROOT:-/mnt/data/REPO/editor-mcp/workspaces}
       - DEFAULT_WORKSPACE=${DEFAULT_WORKSPACE:-default}
       - WORKSPACE_IMAGE=${WORKSPACE_IMAGE:-mcp-workspace:latest}
+      - ENABLE_RTK=${ENABLE_RTK:-true}
+      - ENABLE_PONYTAIL=${ENABLE_PONYTAIL:-false}
       - DOCKER_SOCKET=/var/run/docker.sock
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./workspaces:/app/workspaces
       - ./logs:/app/logs
     restart: unless-stopped
+
+  mcp-workspace:
+    build:
+      context: .
+      dockerfile: Dockerfile.workspace
+    image: mcp-workspace:latest
+    profiles:
+      - tools
+    entrypoint: ["/bin/true"]
 
   cloudflared:
     image: cloudflare/cloudflared:latest

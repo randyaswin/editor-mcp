@@ -20,14 +20,34 @@ export async function executeInContainer(
   timeoutMs: number = DEFAULT_TIMEOUT,
   envVars?: Record<string, string>
 ): Promise<ExecResult> {
-  const hostWorkspacePath = getCurrentWorkspace();
+  const containerWorkspacePath = getCurrentWorkspace();
+  const hostWorkspaceRoot = process.env.HOST_WORKSPACE_ROOT || process.env.WORKSPACE_ROOT || '/mnt/data/REPO/editor-mcp/workspaces';
+  
+  // Map internal container path (/app/workspaces/default) to host disk path (/mnt/data/REPO/editor-mcp/workspaces/default)
+  const hostWorkspacePath = containerWorkspacePath.replace(/^\/app\/workspaces/, hostWorkspaceRoot);
+
+  let finalCommand = command;
+
+  // Token Savings Plugin Wrappers (Configurable via .env)
+  const enableRtk = (process.env.ENABLE_RTK || 'false').toLowerCase() === 'true';
+  const enablePonytail = (process.env.ENABLE_PONYTAIL || 'false').toLowerCase() === 'true';
+
+  if (enableRtk) {
+    // Wrap command with rtk token proxy if available in container
+    finalCommand = `which rtk >/dev/null 2>&1 && rtk proxy ${finalCommand} || ${finalCommand}`;
+  }
+
+  if (enablePonytail) {
+    // Pipe output through official ponytail CLI filter if installed in container
+    finalCommand = `which ponytail >/dev/null 2>&1 && ${finalCommand} | ponytail || ${finalCommand} | awk 'NR<=500'`;
+  }
 
   let container: Docker.Container | null = null;
   try {
     // Spawn sibling workspace container
     container = await docker.createContainer({
       Image: WORKSPACE_IMAGE,
-      Cmd: ['/bin/bash', '-c', command],
+      Cmd: ['/bin/bash', '-c', finalCommand],
       WorkingDir: `/workspace/${workingDirRelative}`.replace(/\/+/g, '/'),
       Env: envVars ? Object.entries(envVars).map(([k, v]) => `${k}=${v}`) : [],
       HostConfig: {
