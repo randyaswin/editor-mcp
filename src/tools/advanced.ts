@@ -12,11 +12,25 @@ export function registerAdvancedTools(server: McpServer): void {
     'Edit an existing file by replacing exact target string with replacement string',
     {
       filePath: z.string().describe('Relative file path within active workspace'),
-      targetContent: z.string().describe('Exact target string to be replaced'),
-      replacementContent: z.string().describe('Replacement content')
+      targetContent: z.string().optional().describe('Exact target string to be replaced (alias: oldStr, target)'),
+      replacementContent: z.string().optional().describe('Replacement content (alias: newStr, replacement)'),
+      oldStr: z.string().optional(),
+      newStr: z.string().optional(),
+      target: z.string().optional(),
+      replacement: z.string().optional()
     },
     async (args) => {
       try {
+        const targetStr = args.targetContent ?? args.target ?? args.oldStr;
+        const replaceStr = args.replacementContent ?? args.replacement ?? args.newStr;
+
+        if (!targetStr || replaceStr === undefined) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: `Missing required target or replacement parameter. Provide targetContent & replacementContent (or oldStr & newStr).` }]
+          };
+        }
+
         const fullPath = resolveWorkspacePath(args.filePath);
         if (!fs.existsSync(fullPath)) {
           return {
@@ -26,18 +40,25 @@ export function registerAdvancedTools(server: McpServer): void {
         }
 
         const original = fs.readFileSync(fullPath, 'utf-8');
-        if (!original.includes(args.targetContent)) {
+        const matchesCount = original.split(targetStr).length - 1;
+
+        if (matchesCount === 0) {
           return {
             isError: true,
             content: [{ type: 'text', text: `Target content not found in file: ${args.filePath}` }]
           };
         }
 
-        const updated = original.replace(args.targetContent, args.replacementContent);
+        const updated = original.replace(targetStr, replaceStr);
         fs.writeFileSync(fullPath, updated, 'utf-8');
 
+        let warning = '';
+        if (matchesCount > 1) {
+          warning = ` (Warning: ${matchesCount} occurrences found; only the first occurrence was replaced)`;
+        }
+
         return {
-          content: [{ type: 'text', text: `Successfully updated ${args.filePath}` }]
+          content: [{ type: 'text', text: `Successfully updated ${args.filePath}${warning}` }]
         };
       } catch (err: any) {
         return {
@@ -64,7 +85,10 @@ export function registerAdvancedTools(server: McpServer): void {
         if (args.caseInsensitive) flags.push('-i');
         if (!args.isRegex) flags.push('-F');
 
-        const cmd = `rg ${flags.join(' ')} -n --column ${JSON.stringify(args.query)} ${JSON.stringify(args.subDir)}`;
+        const queryStr = args.query || '.';
+        const searchPath = args.subDir || '.';
+
+        const cmd = `rg ${flags.join(' ')} -n --column -- ${JSON.stringify(queryStr)} ${JSON.stringify(searchPath)}`;
         const result = await executeInContainer(cmd);
 
         return {

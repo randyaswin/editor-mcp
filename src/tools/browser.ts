@@ -102,19 +102,47 @@ export function registerBrowserTools(server: McpServer): void {
 
         // Parse search result titles, snippets, and links from DuckDuckGo HTML
         const results: { title: string; link: string; snippet: string }[] = [];
-        const regex = /<a class="result__a" href="([^"]+)">(.*?)<\/a>[\s\S]*?<a class="result__snippet[^"]*">(.*?)<\/a>/g;
-        let match;
+        
+        // Match DuckDuckGo HTML / HTML Lite markup patterns
+        const linkRegex = /<a [^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/g;
+        const snippetRegex = /<a [^>]*class="[^"]*result__snippet[^"]*"[^>]*>(.*?)<\/a>/g;
 
-        while ((match = regex.exec(html)) !== null && results.length < 5) {
-          const rawLink = match[1];
-          const title = match[2].replace(/<[^>]+>/g, '').trim();
-          const snippet = match[3].replace(/<[^>]+>/g, '').trim();
+        // Generic block parser for DDG HTML
+        const resultBlocks = html.split(/<div [^>]*class="[^"]*result[^"]*"[^>]*>/i).slice(1);
 
-          // Extract target URL from DDG redirect link
-          const actualLinkMatch = rawLink.match(/uddg=([^&]+)/);
-          const link = actualLinkMatch ? decodeURIComponent(actualLinkMatch[1]) : rawLink;
+        for (const block of resultBlocks) {
+          if (results.length >= 5) break;
 
-          results.push({ title, link, snippet });
+          const titleMatch = /<a [^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/i.exec(block);
+          const snippetMatch = /<a [^>]*class="[^"]*result__snippet[^"]*"[^>]*>(.*?)<\/a>/i.exec(block) ||
+                               /<td [^>]*class="[^"]*result-snippet[^"]*"[^>]*>(.*?)<\/td>/i.exec(block);
+
+          if (titleMatch) {
+            const rawLink = titleMatch[1];
+            const title = titleMatch[2].replace(/<[^>]+>/g, '').trim();
+            const snippet = snippetMatch ? snippetMatch[1].replace(/<[^>]+>/g, '').trim() : '';
+
+            // Extract target URL from DDG redirect link
+            const actualLinkMatch = rawLink.match(/uddg=([^&]+)/);
+            const link = actualLinkMatch ? decodeURIComponent(actualLinkMatch[1]) : rawLink;
+
+            if (title && link) {
+              results.push({ title, link, snippet });
+            }
+          }
+        }
+
+        if (results.length === 0) {
+          // Fallback parsing for DuckDuckGo Lite table layout
+          const liteRegex = /<a [^>]*href="([^"]+)"[^>]*class='result-link'[^>]*>(.*?)<\/a>[\s\S]*?<td [^>]*class="result-snippet"[^>]*>(.*?)<\/td>/g;
+          let liteMatch;
+          while ((liteMatch = liteRegex.exec(html)) !== null && results.length < 5) {
+            results.push({
+              title: liteMatch[2].replace(/<[^>]+>/g, '').trim(),
+              link: liteMatch[1],
+              snippet: liteMatch[3].replace(/<[^>]+>/g, '').trim()
+            });
+          }
         }
 
         if (results.length === 0) {
