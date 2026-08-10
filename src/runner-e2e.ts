@@ -34,9 +34,21 @@ async function runEndToEndVerification() {
     const oauthDiscoveryRes = await fetch(`http://localhost:${testPort}/.well-known/oauth-authorization-server`);
     assert.strictEqual(oauthDiscoveryRes.status, 200);
     const discoveryData = (await oauthDiscoveryRes.json()) as Record<string, unknown>;
-    assert.ok(discoveryData.authorization_endpoint);
+    assert.ok(discoveryData.registration_endpoint);
     assert.deepStrictEqual(discoveryData.grant_types_supported, ['authorization_code', 'refresh_token']);
-    console.log('✓ Step 4 Passed: OAuth 2.0 discovery metadata returned with refresh_token support');
+    console.log('✓ Step 4 Passed: OAuth 2.0 discovery metadata returned with registration_endpoint & refresh_token support');
+
+    // 4b. Dynamic Client Registration check (RFC 7591)
+    const registerRes = await fetch(`http://localhost:${testPort}/oauth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_name: 'Claude Online', redirect_uris: ['https://claude.ai/callback'] })
+    });
+    assert.strictEqual(registerRes.status, 201);
+    const regData = (await registerRes.json()) as Record<string, unknown>;
+    assert.ok(regData.client_id);
+    assert.ok(regData.client_secret);
+    console.log('✓ Step 4b Passed: Dynamic Client Registration (RFC 7591) succeeded');
 
     // 5. OAuth Authorize redirect check
     const authorizeRes = await fetch(`http://localhost:${testPort}/oauth/authorize?redirect_uri=https://claude.ai/callback&state=xyz`, { redirect: 'manual' });

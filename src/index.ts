@@ -67,9 +67,28 @@ export function startHttpServer(server: McpServer, port: number = PORT) {
       issuer: baseUrl,
       authorization_endpoint: `${baseUrl}/oauth/authorize`,
       token_endpoint: `${baseUrl}/oauth/token`,
+      registration_endpoint: `${baseUrl}/oauth/register`,
       response_types_supported: ['code'],
       grant_types_supported: ['authorization_code', 'refresh_token'],
       token_endpoint_auth_methods_supported: ['client_secret_post', 'client_secret_basic', 'none']
+    });
+  });
+
+  // Dynamic Client Registration Endpoint (RFC 7591)
+  app.post('/oauth/register', (req: Request, res: Response) => {
+    const clientName = req.body.client_name || 'Claude Connector';
+    const redirectUris = req.body.redirect_uris || [];
+
+    const clientId = process.env.OAUTH_CLIENT_ID || ('claude-online-client-id-' + Math.random().toString(36).substring(2, 10));
+    const clientSecret = process.env.OAUTH_CLIENT_SECRET || ('claude-online-client-secret-' + Math.random().toString(36).substring(2, 15));
+
+    res.status(201).json({
+      client_id: clientId,
+      client_secret: clientSecret,
+      client_name: clientName,
+      redirect_uris: redirectUris,
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code']
     });
   });
 
