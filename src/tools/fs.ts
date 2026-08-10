@@ -146,6 +146,13 @@ export function registerFsTools(server: McpServer): void {
     async (args) => {
       try {
         const fullPath = resolveWorkspacePath(args.subDir || '.');
+        if (!fs.existsSync(fullPath)) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: `Directory not found: ${args.subDir}` }]
+          };
+        }
+
         const results: string[] = [];
 
         function walk(currentDir: string) {
@@ -178,7 +185,7 @@ export function registerFsTools(server: McpServer): void {
       } catch (err: any) {
         return {
           isError: true,
-          content: [{ type: 'text', text: `Error searching files: ${err.message}` }]
+          content: [{ type: 'text', text: `Error searching files: ${err.message ? err.message.replace(getCurrentWorkspace(), '') : 'Search failed'}` }]
         };
       }
     }
