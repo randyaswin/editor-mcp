@@ -5,7 +5,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { z } from 'zod';
-import { authenticateBearerToken } from './auth.js';
+import { authenticateBearerToken, generateTokenPair, verifySignedToken } from './auth.js';
 
 import { registerFsTools } from './tools/fs.js';
 import { registerExecTools } from './tools/exec.js';
@@ -49,11 +49,84 @@ export function startHttpServer(server: McpServer, port: number = PORT) {
   const app = express();
   app.use(cors());
   app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
 
   let sseTransport: SSEServerTransport | null = null;
 
   app.get('/health', (req: Request, res: Response) => {
     res.json({ status: 'ok', server: 'editor-mcp' });
+  });
+
+  // OAuth 2.0 Discovery Endpoint for Claude Online
+  app.get('/.well-known/oauth-authorization-server', (req: Request, res: Response) => {
+    const host = req.get('host') || `localhost:${port}`;
+    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+    const baseUrl = `${protocol}://${host}`;
+
+    res.json({
+      issuer: baseUrl,
+      authorization_endpoint: `${baseUrl}/oauth/authorize`,
+      token_endpoint: `${baseUrl}/oauth/token`,
+      response_types_supported: ['code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      token_endpoint_auth_methods_supported: ['client_secret_post', 'client_secret_basic', 'none']
+    });
+  });
+
+  // OAuth 2.0 Authorization Endpoint
+  app.get('/oauth/authorize', (req: Request, res: Response) => {
+    const redirectUri = req.query.redirect_uri as string;
+    const state = req.query.state as string;
+
+    if (!redirectUri) {
+      res.status(400).json({ error: 'Missing redirect_uri parameter' });
+      return;
+    }
+
+    // Auto-approve and redirect back to Claude client with mock authorization code
+    const code = 'mcp_oauth_code_' + Math.random().toString(36).substring(2, 15);
+    const redirectUrl = new URL(redirectUri);
+    redirectUrl.searchParams.set('code', code);
+    if (state) {
+      redirectUrl.searchParams.set('state', state);
+    }
+
+    res.redirect(redirectUrl.toString());
+  });
+
+  // OAuth 2.0 Token Exchange Endpoint (Authorization Code & Refresh Token)
+  app.post('/oauth/token', (req: Request, res: Response) => {
+    const grantType = req.body.grant_type;
+
+    if (grantType === 'refresh_token') {
+      const refreshToken = req.body.refresh_token as string;
+      if (!refreshToken || !verifySignedToken(refreshToken, 'refresh')) {
+        res.status(400).json({ error: 'invalid_grant', error_description: 'Invalid or expired refresh token' });
+        return;
+      }
+
+      const tokens = generateTokenPair();
+      res.json({
+        access_token: tokens.accessToken,
+        token_type: 'Bearer',
+        expires_in: tokens.expiresIn,
+        refresh_token: tokens.refreshToken
+      });
+      return;
+    }
+
+    if (grantType === 'authorization_code' || !grantType) {
+      const tokens = generateTokenPair();
+      res.json({
+        access_token: tokens.accessToken,
+        token_type: 'Bearer',
+        expires_in: tokens.expiresIn,
+        refresh_token: tokens.refreshToken
+      });
+      return;
+    }
+
+    res.status(400).json({ error: 'unsupported_grant_type' });
   });
 
   app.get('/sse', authenticateBearerToken, async (req: Request, res: Response) => {

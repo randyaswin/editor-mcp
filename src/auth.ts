@@ -1,9 +1,77 @@
 import express, { Request, Response, NextFunction } from 'express';
+import crypto from 'node:crypto';
 import dotenv from 'dotenv';
 
 dotenv.config();
 
-export const AUTH_TOKEN = process.env.AUTH_TOKEN || 'super-secret-mcp-bearer-token-12345';
+export const SECRET_KEY = process.env.AUTH_TOKEN || 'super-secret-mcp-bearer-token-12345';
+export const ACCESS_TOKEN_TTL_SEC = 3600; // 1 hour access token
+export const REFRESH_TOKEN_TTL_SEC = 30 * 24 * 3600; // 30 days refresh token
+
+interface TokenPayload {
+  type: 'access' | 'refresh';
+  exp: number;
+  nonce: string;
+}
+
+function signData(payloadStr: string): string {
+  return crypto.createHmac('sha256', SECRET_KEY).update(payloadStr).digest('hex');
+}
+
+export function generateTokenPair() {
+  const now = Math.floor(Date.now() / 1000);
+  
+  const accessPayload: TokenPayload = {
+    type: 'access',
+    exp: now + ACCESS_TOKEN_TTL_SEC,
+    nonce: crypto.randomBytes(8).toString('hex')
+  };
+  const accessPayloadStr = Buffer.from(JSON.stringify(accessPayload)).toString('base64url');
+  const accessToken = `${accessPayloadStr}.${signData(accessPayloadStr)}`;
+
+  const refreshPayload: TokenPayload = {
+    type: 'refresh',
+    exp: now + REFRESH_TOKEN_TTL_SEC,
+    nonce: crypto.randomBytes(16).toString('hex')
+  };
+  const refreshPayloadStr = Buffer.from(JSON.stringify(refreshPayload)).toString('base64url');
+  const refreshToken = `${refreshPayloadStr}.${signData(refreshPayloadStr)}`;
+
+  return {
+    accessToken,
+    refreshToken,
+    expiresIn: ACCESS_TOKEN_TTL_SEC
+  };
+}
+
+export function verifySignedToken(token: string, expectedType: 'access' | 'refresh' = 'access'): boolean {
+  if (!token) return false;
+  
+  // Allow legacy static AUTH_TOKEN for backwards compatibility if needed
+  if (token === SECRET_KEY) return true;
+
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+
+  const [payloadStr, signature] = parts;
+  const expectedSig = signData(payloadStr);
+
+  if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSig))) {
+    return false;
+  }
+
+  try {
+    const payload: TokenPayload = JSON.parse(Buffer.from(payloadStr, 'base64url').toString('utf8'));
+    const now = Math.floor(Date.now() / 1000);
+
+    if (payload.type !== expectedType) return false;
+    if (payload.exp < now) return false;
+
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function authenticateBearerToken(req: Request, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
@@ -13,8 +81,8 @@ export function authenticateBearerToken(req: Request, res: Response, next: NextF
   }
 
   const token = authHeader.substring(7).trim();
-  if (token !== AUTH_TOKEN) {
-    res.status(401).json({ error: 'Unauthorized: Invalid Bearer token' });
+  if (!verifySignedToken(token, 'access')) {
+    res.status(401).json({ error: 'Unauthorized: Invalid or expired Bearer token' });
     return;
   }
 
