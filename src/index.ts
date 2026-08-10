@@ -148,17 +148,36 @@ export function startHttpServer(server: McpServer, port: number = PORT) {
     res.status(400).json({ error: 'unsupported_grant_type' });
   });
 
+  const sseTransports = new Map<string, SSEServerTransport>();
+
   app.get('/sse', authenticateBearerToken, async (req: Request, res: Response) => {
-    sseTransport = new SSEServerTransport('/message', res);
-    await server.connect(sseTransport);
+    const transport = new SSEServerTransport('/message', res);
+    const sessionId = transport.sessionId;
+    sseTransports.set(sessionId, transport);
+
+    req.on('close', () => {
+      sseTransports.delete(sessionId);
+    });
+
+    await server.connect(transport);
   });
 
   app.post('/message', authenticateBearerToken, async (req: Request, res: Response) => {
-    if (!sseTransport) {
-      res.status(400).json({ error: 'SSE session not established. Connect to /sse first.' });
+    const sessionId = req.query.sessionId as string;
+    let transport: SSEServerTransport | undefined;
+
+    if (sessionId) {
+      transport = sseTransports.get(sessionId);
+    } else if (sseTransports.size === 1) {
+      transport = sseTransports.values().next().value;
+    }
+
+    if (!transport) {
+      res.status(400).json({ error: 'SSE session not found or not established. Connect to /sse first.' });
       return;
     }
-    await sseTransport.handlePostMessage(req, res);
+
+    await transport.handlePostMessage(req, res);
   });
 
   return app.listen(port, () => {
