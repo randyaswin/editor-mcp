@@ -21,7 +21,7 @@ export async function executeInContainer(
   envVars?: Record<string, string>
 ): Promise<ExecResult> {
   const containerWorkspacePath = getCurrentWorkspace();
-  const hostWorkspaceRoot = process.env.HOST_WORKSPACE_ROOT || process.env.WORKSPACE_ROOT || '/mnt/data/REPO/editor-mcp/workspaces';
+  const hostWorkspaceRoot = process.env.HOST_WORKSPACE_ROOT || '/mnt/data/REPO/editor-mcp/workspaces';
   
   // Map internal container path (/app/workspaces/default) to host disk path (/mnt/data/REPO/editor-mcp/workspaces/default)
   const hostWorkspacePath = containerWorkspacePath.replace(/^\/app\/workspaces/, hostWorkspaceRoot);

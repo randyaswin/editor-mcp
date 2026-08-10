@@ -4,7 +4,7 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-export const SECRET_KEY = process.env.AUTH_TOKEN || 'super-secret-mcp-bearer-token-12345';
+export const SECRET_KEY = process.env.AUTH_TOKEN || 'mcp_live_6w3hnQ1FE1o4hKgr7OfCw';
 export const ACCESS_TOKEN_TTL_SEC = 3600; // 1 hour access token
 export const REFRESH_TOKEN_TTL_SEC = 30 * 24 * 3600; // 30 days refresh token
 
@@ -77,6 +77,7 @@ export function verifySignedToken(token: string, expectedType: 'access' | 'refre
 export function authenticateBearerToken(req: Request, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.setHeader('WWW-Authenticate', 'Bearer realm="mcp-server"');
     res.status(401).json({ error: 'Unauthorized: Missing or invalid Authorization header' });
     return;
   }

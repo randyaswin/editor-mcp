@@ -7,13 +7,20 @@ export function registerBrowserTools(server: McpServer): void {
   // 1. fetch_url (Extract webpage text content or JSON from public URLs)
   server.tool(
     'fetch_url',
-    'Fetch and extract readable text or JSON content from a web URL (HTTP/HTTPS GET request)',
+    'Fetch and extract readable text or JSON content from a web URL (HTTP/HTTPS GET request). Features built-in SSRF protection blocking local/metadata IPs.',
     {
       url: z.string().describe('Target web URL to fetch'),
       maxBytes: z.number().optional().default(500000).describe('Maximum response bytes to return')
     },
     async (args) => {
       try {
+        if (args.url.includes('localhost') || args.url.includes('127.0.0.1') || args.url.includes('169.254.169.254') || args.url.includes('metadata.google.internal')) {
+           return {
+             isError: true,
+             content: [{ type: 'text', text: 'Error: Access to internal network or cloud metadata IP addresses is strictly prohibited (SSRF Protection).' }]
+           };
+        }
+
         const client = args.url.startsWith('https') ? https : http;
 
         const content = await new Promise<string>((resolve, reject) => {
@@ -71,7 +78,7 @@ export function registerBrowserTools(server: McpServer): void {
     }
   );
 
-  // 2. web_search (Search web queries via DuckDuckGo / SearXNG API)
+  // 2. web_search (Search web queries via Yahoo Search)
   server.tool(
     'web_search',
     'Perform web search query and return top results with titles, snippets, and URLs',
@@ -80,14 +87,15 @@ export function registerBrowserTools(server: McpServer): void {
     },
     async (args) => {
       try {
-        const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(args.query)}`;
+        const searchUrl = `https://search.yahoo.com/search?p=${encodeURIComponent(args.query)}`;
 
         const html = await new Promise<string>((resolve, reject) => {
           const req = https.get(
             searchUrl,
             {
               headers: {
-                'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/119.0'
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8'
               }
             },
             (res) => {
@@ -100,52 +108,36 @@ export function registerBrowserTools(server: McpServer): void {
           req.on('error', (err) => reject(err));
         });
 
-        // Parse search result titles, snippets, and links from DuckDuckGo HTML
         const results: { title: string; link: string; snippet: string }[] = [];
         
-        // Match DuckDuckGo HTML / HTML Lite markup patterns
-        const linkRegex = /<a [^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/g;
-        const snippetRegex = /<a [^>]*class="[^"]*result__snippet[^"]*"[^>]*>(.*?)<\/a>/g;
+        // Match the wrapper of each search result from Yahoo HTML
+        const blockRegex = /<div class="compTitle[^>]*>.*?<a [^>]*href="([^"]+)"[^>]*>.*?<h3[^>]*>.*?<span[^>]*>(.*?)<\/span>.*?<\/h3>.*?<\/a>.*?<\/div><div class="compText[^>]*>(.*?)<\/div>/gsi;
 
-        // Generic block parser for DDG HTML
-        const resultBlocks = html.split(/<div [^>]*class="[^"]*result[^"]*"[^>]*>/i).slice(1);
-
-        for (const block of resultBlocks) {
-          if (results.length >= 5) break;
-
-          const titleMatch = /<a [^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/i.exec(block);
-          const snippetMatch = /<a [^>]*class="[^"]*result__snippet[^"]*"[^>]*>(.*?)<\/a>/i.exec(block) ||
-                               /<td [^>]*class="[^"]*result-snippet[^"]*"[^>]*>(.*?)<\/td>/i.exec(block);
-
-          if (titleMatch) {
-            const rawLink = titleMatch[1];
-            const title = titleMatch[2].replace(/<[^>]+>/g, '').trim();
-            const snippet = snippetMatch ? snippetMatch[1].replace(/<[^>]+>/g, '').trim() : '';
-
-            // Extract target URL from DDG redirect link
-            const actualLinkMatch = rawLink.match(/uddg=([^&]+)/);
-            const link = actualLinkMatch ? decodeURIComponent(actualLinkMatch[1]) : rawLink;
-
-            if (title && link) {
-              results.push({ title, link, snippet });
-            }
+        let match;
+        while ((match = blockRegex.exec(html)) !== null && results.length < 5) {
+          const rawLink = match[1];
+          const title = match[2].replace(/<[^>]+>/g, '').trim();
+          const snippet = match[3].replace(/<[^>]+>/g, '').trim();
+          
+          let link = rawLink;
+          // Decode Yahoo redirect URLs (e.g. /RU=https%3A%2F%2Fexample.com/)
+          const ruMatch = rawLink.match(/\/RU=([^/]+)\//);
+          if (ruMatch) {
+            link = decodeURIComponent(ruMatch[1]);
+          }
+          
+          if (title && link && !link.includes('yahoo.com')) {
+            results.push({ title, link, snippet });
           }
         }
 
         if (results.length === 0) {
-          // Fallback parsing for DuckDuckGo Lite table layout
-          const liteRegex = /<a [^>]*href="([^"]+)"[^>]*class='result-link'[^>]*>(.*?)<\/a>[\s\S]*?<td [^>]*class="result-snippet"[^>]*>(.*?)<\/td>/g;
-          let liteMatch;
-          while ((liteMatch = liteRegex.exec(html)) !== null && results.length < 5) {
-            results.push({
-              title: liteMatch[2].replace(/<[^>]+>/g, '').trim(),
-              link: liteMatch[1],
-              snippet: liteMatch[3].replace(/<[^>]+>/g, '').trim()
-            });
+          if (html.length < 5000 || html.toLowerCase().includes('captcha') || html.toLowerCase().includes('robot')) {
+             return {
+               isError: true,
+               content: [{ type: 'text', text: `Search backend is currently unavailable or blocking requests (Bot detection). Please try again later.` }]
+             };
           }
-        }
-
-        if (results.length === 0) {
           return {
             content: [{ type: 'text', text: `No search results found for query: "${args.query}"` }]
           };

@@ -96,6 +96,18 @@ export function startHttpServer(server: McpServer, port: number = PORT) {
     });
   });
 
+  // OAuth 2.0 Protected Resource Metadata for Gemini
+  app.get('/.well-known/oauth-protected-resource', (req: Request, res: Response) => {
+    const host = req.get('host') || `localhost:${port}`;
+    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+    const baseUrl = `${protocol}://${host}`;
+
+    res.json({
+      resource: baseUrl,
+      authorization_servers: [ baseUrl ]
+    });
+  });
+
   // Dynamic Client Registration Endpoint (RFC 7591)
   app.post('/oauth/register', (req: Request, res: Response) => {
     const clientName = req.body.client_name || 'Claude Connector';

@@ -12,24 +12,13 @@ export function registerAdvancedTools(server: McpServer): void {
     'Edit an existing file by replacing exact target string with replacement string',
     {
       filePath: z.string().describe('Relative file path within active workspace'),
-      targetContent: z.string().optional().describe('Exact target string to be replaced (alias: oldStr, target)'),
-      replacementContent: z.string().optional().describe('Replacement content (alias: newStr, replacement)'),
-      oldStr: z.string().optional(),
-      newStr: z.string().optional(),
-      target: z.string().optional(),
-      replacement: z.string().optional()
+      targetContent: z.string().describe('Exact target string to be replaced (must be unique)'),
+      replacementContent: z.string().describe('Replacement content')
     },
     async (args) => {
       try {
-        const targetStr = args.targetContent ?? args.target ?? args.oldStr;
-        const replaceStr = args.replacementContent ?? args.replacement ?? args.newStr;
-
-        if (!targetStr || replaceStr === undefined) {
-          return {
-            isError: true,
-            content: [{ type: 'text', text: `Missing required target or replacement parameter. Provide targetContent & replacementContent (or oldStr & newStr).` }]
-          };
-        }
+        const targetStr = args.targetContent;
+        const replaceStr = args.replacementContent;
 
         const fullPath = resolveWorkspacePath(args.filePath);
         if (!fs.existsSync(fullPath)) {
@@ -49,16 +38,18 @@ export function registerAdvancedTools(server: McpServer): void {
           };
         }
 
+        if (matchesCount > 1) {
+          return {
+            isError: true,
+            content: [{ type: 'text', text: `Error: Target content appears ${matchesCount} times in ${args.filePath}. Please provide a more unique target string.` }]
+          };
+        }
+
         const updated = original.replace(targetStr, replaceStr);
         fs.writeFileSync(fullPath, updated, 'utf-8');
 
-        let warning = '';
-        if (matchesCount > 1) {
-          warning = ` (Warning: ${matchesCount} occurrences found; only the first occurrence was replaced)`;
-        }
-
         return {
-          content: [{ type: 'text', text: `Successfully updated ${args.filePath}${warning}` }]
+          content: [{ type: 'text', text: `Successfully updated ${args.filePath}` }]
         };
       } catch (err: any) {
         return {
